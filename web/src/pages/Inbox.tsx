@@ -1,107 +1,39 @@
-import React, { useEffect, useState } from 'react';
-import { fetchData, pushData } from '../api/client';
-import { TaskItem } from '../components/TaskItem';
-import { AddTask } from '../components/AddTask';
-import { v4 as uuidv4 } from 'uuid';
+import React, { useMemo, useState } from 'react';
+import { Plus } from 'lucide-react';
+import { useVesta } from '@/store/VestaContext';
+import { TaskTree } from '@/components/TaskTree';
+import { TaskEditor } from '@/components/TaskEditor';
 
 export const Inbox: React.FC = () => {
-  const [tasks, setTasks] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const { tasks, createTask, syncError } = useVesta();
   const [isAdding, setIsAdding] = useState(false);
 
-  const loadTasks = async () => {
-    try {
-      setLoading(true);
-      const data = await fetchData();
-      if (data && data.tasks) {
-        setTasks(data.tasks.filter((t: any) => !t.is_deleted));
-      }
-      setError(null);
-    } catch (err: any) {
-      setError(err.message || 'Failed to load tasks');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    loadTasks();
-  }, []);
-
-  const handleAddTask = async (content: string) => {
-    const now = Date.now();
-    const newTask = {
-      id: uuidv4(),
-      content,
-      description: '',
-      project_id: null,
-      parent_id: null,
-      order: tasks.length,
-      priority: 1,
-      due_date: null,
-      is_completed: false,
-      is_deleted: 0,
-      created_at: now,
-      updated_at: now,
-    };
-
-    // Optimistic update
-    setTasks((prev) => [...prev, newTask]);
-    setIsAdding(false);
-
-    try {
-      await pushData({ tasks: [newTask] });
-    } catch (err) {
-      console.error('Failed to save task:', err);
-      // Rollback on error could be implemented here
-    }
-  };
-
-  const handleToggleTask = async (id: string, is_completed: boolean) => {
-    const now = Date.now();
-    const taskIndex = tasks.findIndex(t => t.id === id);
-    if (taskIndex === -1) return;
-
-    const updatedTask = { ...tasks[taskIndex], is_completed, updated_at: now };
-
-    // Optimistic update
-    setTasks(prev => {
-        const newTasks = [...prev];
-        newTasks[taskIndex] = updatedTask;
-        return newTasks;
-    });
-
-    try {
-        await pushData({ tasks: [updatedTask] });
-    } catch (err) {
-        console.error('Failed to update task:', err);
-    }
-  }
+  const inboxTasks = useMemo(
+    () => tasks.filter((t) => !t.project_id),
+    [tasks]
+  );
 
   return (
-    <div className="max-w-2xl mx-auto py-8">
-      <h1 className="text-2xl font-bold mb-6">Inbox</h1>
+    <div className="max-w-2xl mx-auto py-4">
+      <div className="flex items-baseline justify-between mb-6">
+        <h1 className="text-2xl font-bold">收件箱</h1>
+        <span className="text-xs text-muted-foreground">
+          {inboxTasks.filter((t) => t.status === 0).length} 项待整理
+        </span>
+      </div>
 
-      {error && (
-        <div className="text-red-500 mb-4 p-3 bg-red-50 rounded-md">
-          {error}
+      {syncError && (
+        <div className="text-red-600 text-sm mb-4 p-3 bg-red-50 border border-red-200 rounded-md">
+          同步异常：{syncError}
         </div>
       )}
 
-      <div className="flex flex-col gap-1 mb-4">
-        {loading ? (
-          <p className="text-muted-foreground text-sm py-4">Loading tasks...</p>
-        ) : tasks.length === 0 ? (
-          <div className="text-center py-10">
-            <p className="text-muted-foreground">Your inbox is empty</p>
-            <p className="text-xs text-muted-foreground mt-1">Add a task below to get started</p>
-          </div>
-        ) : (
-          tasks.map((task) => (
-            <TaskItem key={task.id} task={task} onToggle={handleToggleTask} />
-          ))
-        )}
+      <div className="mb-4">
+        <TaskTree
+          tasks={inboxTasks}
+          defaultProjectId={null}
+          emptyText="收件箱已清空，随时捕获灵光一现的想法"
+        />
       </div>
 
       {!isAdding ? (
@@ -110,12 +42,19 @@ export const Inbox: React.FC = () => {
           className="flex items-center gap-2 text-sm font-medium text-muted-foreground hover:text-foreground group py-2"
         >
           <span className="flex items-center justify-center w-5 h-5 rounded-full text-primary group-hover:bg-primary group-hover:text-primary-foreground transition-colors">
-            +
+            <Plus className="h-4 w-4" />
           </span>
-          Add task
+          添加任务
         </button>
       ) : (
-        <AddTask onAdd={handleAddTask} />
+        <TaskEditor
+          defaultProjectId={null}
+          onSubmit={(val) => {
+            createTask(val);
+            setIsAdding(false);
+          }}
+          onCancel={() => setIsAdding(false)}
+        />
       )}
     </div>
   );

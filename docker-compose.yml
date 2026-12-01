@@ -1,16 +1,17 @@
-version: '3.8'
-
 services:
-  todoist:
+  vesta:
     build:
       context: .
       dockerfile: Dockerfile
     ports:
       - "10030:3000"
     environment:
-      - DB_PATH=/app/data/todoist.db
+      - DB_PATH=/app/data/vesta.db
       - NODE_ENV=production
       - PORT=3000
+      - JWT_SECRET=${JWT_SECRET:-change-this-in-production}
+      - VESTA_OWNER_USERNAME=${VESTA_OWNER_USERNAME:-owner}
+      - VESTA_OWNER_PASSWORD=${VESTA_OWNER_PASSWORD:-vesta-local}
     volumes:
       - ./data:/app/data
     restart: unless-stopped
